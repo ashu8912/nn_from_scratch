@@ -1,6 +1,11 @@
 package main
 
-import "fmt"
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+)
 
 var learningRate = 0.01
 
@@ -35,7 +40,36 @@ type TrainData struct {
 	output float64
 }
 
+var snapshotFileName = "training_history.ndjson"
+
+type Snapshot struct {
+	Epoch      int     `json:"epoch"`
+	Weight     float64 `json:"weight"`
+	Bias       float64 `json:"bias"`
+	Prediction float64 `json:"prediction"`
+}
+
+func (s *Snapshot) save(writer *bufio.Writer) error {
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+
+	_, err = writer.Write(append(data, '\n'))
+	return err
+}
+
 func main() {
+	os.Remove(snapshotFileName)
+	f, err := os.OpenFile(snapshotFileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		panic(err)
+	}
+
+	defer f.Close()
+
+	var writer = bufio.NewWriter(f)
+	defer writer.Flush()
 	n := Neuron{
 		weight: 0.5,
 		bias:   0.1,
@@ -49,11 +83,23 @@ func main() {
 		{100.0, 212.0},
 	}
 	for i := 0; i <= 5000; i++ {
+
 		for _, data := range trainData {
 			deviation := n.Train(data)
 			if i%100 == 0 {
+
 				fmt.Printf("Epoch %d has weight %f, bias %f and  deviation %f\n", i, n.weight, n.bias, deviation)
+
 			}
+		}
+		if i%100 == 0 {
+			snapshot := Snapshot{
+				Weight:     n.weight,
+				Bias:       n.bias,
+				Epoch:      i,
+				Prediction: n.Predict(30.0),
+			}
+			snapshot.save(writer)
 		}
 	}
 
